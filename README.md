@@ -1,21 +1,64 @@
-# Educatieve Webapplicatie voor Webbeveiliging
+# Omanido
 
-Deze repository bevat de broncode voor een educatieve webapplicatie die is ontworpen om studenten te leren over webbeveiligingskwetsbaarheden en beste praktijken voor veilig programmeren. De applicatie simuleert een bankwebsite met verschillende opzettelijke beveiligingsfouten, wat een praktische leerervaring biedt voor onderwerpen zoals SQL-injectie, cross-site scripting (XSS), datavalidatie, cryptografie, gebroken toegangscontrole en meer. Studenten zullen deze kwetsbaarheden onderzoeken, misbruiken en beveiligen als onderdeel van hun cursuswerk.
+A deliberately vulnerable demo banking application that I secured step by step as a web-security assignment (MBO-4 Software Development).
 
+The original application is by [CarloRuheAlfa](https://github.com/CarloRuheAlfa). The security fixes are mine and can be followed in the commit history.
 
-## Installatie van Docker:
+> For local learning only. The database passwords and demo accounts in this repository are public.
 
-1. Zorg ervoor dat Docker is geïnstalleerd op je systeem.
-2. Download of clone de Applicatie vanuit GitHub.
-3. Navigeer naar de Projectmap:
-4. Open een terminal of command prompt.
-5. Navigeer naar de map waar je de applicatie hebt opgeslagen (bijvoorbeeld `cd pad_naar_project`).
-6. Start Docker Compose:
-7. Voer het commando `docker-compose up` uit. Dit bouwt en start de containers die zijn gedefinieerd in je `docker-compose.yml` bestand.
+## What was fixed
 
-## Toegang tot de Applicatie:
+| Topic | Solution |
+|---|---|
+| SQL injection | PDO prepared statements |
+| Cross-site scripting (XSS) | User input is escaped with `htmlspecialchars` |
+| Authentication | Password rules, `password_verify`, new session ID after login |
+| Broken access control | Only admins can open the user list; users see only their own transactions |
+| Cryptography | Passwords are stored with `password_hash` |
+| Data validation | Amount, receiver and description are checked on the server |
+| CSRF | Token on the transfer form |
+| Data integrity | A transfer runs in one database transaction and cannot overdraw an account |
 
-1. Open een webbrowser en ga naar [http://localhost:8000](http://localhost:8000) om de applicatie te bekijken.
-2. Om phpMyAdmin te gebruiken, ga naar [http://localhost:8080](http://localhost:8080).
-# omanido
-# omanido
+## Tech stack
+
+PHP 8.1 (Apache), MySQL, PDO, Tailwind CSS, Docker Compose
+
+## Getting started
+
+Requires [Docker](https://www.docker.com/).
+
+```bash
+git clone https://github.com/Raadwajeeh/omanido.git
+cd omanido
+docker compose up --build
+```
+
+- Application: <http://localhost:8000>
+- phpMyAdmin: <http://localhost:8080>
+
+`docker-compose.yml` uses `linux/arm64/v8` images (Apple Silicon). On an Intel or AMD computer, remove those `platform` lines.
+
+The tables and demo accounts are created on the first visit to the login page. If you ran an older version, reset the database first with `docker compose down -v`. This deletes all local data.
+
+| Demo user | Password | Role |
+|---|---|---|
+| `Admin` | `AlfaBankAdminAccount` | Admin |
+| `RoyBos` | `qwerty` | User |
+
+## Project structure
+
+```text
+omanido/
+├── index.php          Login
+├── register.php       Registration
+├── dashboard.php      Balance and money transfer
+├── transacties.php    Own transactions
+├── users.php          User list (admins only)
+├── includes/          Database connection, header and table setup
+├── Dockerfile
+└── docker-compose.yml
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
