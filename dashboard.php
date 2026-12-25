@@ -7,64 +7,81 @@ if(!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true){
     exit;
 }
 
-// als button is ingedrukt
-if($_SERVER["REQUEST_METHOD"] == "POST"){
-    $ontvanger = $_POST['ontvanger'];
-    $bedrag = $_POST['bedrag'];
-    if (!is_numeric($bedrag) || $bedrag <= 0) {
-        $error = "Bedrag moet een positief getal zijn";
-    }else {
-    // Controleer of de ontvanger bestaat
-    $stmt = $pdo->prepare("SELECT * FROM user WHERE username = ?");
-    $stmt->execute([$ontvanger]);
-    $ontvanger = $stmt->fetch();
+$userId = $_SESSION['user']['id'];
 
-    if($stmt->rowCount() == 1) {
-        // Controleer of de gebruiker genoeg saldo heeft
-        if($_SESSION['user']['balance'] >= $bedrag) {
-            // Zet de transactie in de database
-            $stmt = $pdo->prepare("INSERT INTO transaction (sender, receiver, amount, description) VALUES (?, ?, ?, ?)");
-            $stmt->execute([$_SESSION['user']['id'], $ontvanger['id'], $bedrag, $_POST['omschrijving']]);
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
-            // Haal het saldo van de ontvanger op
-            $stmt = $pdo->prepare("SELECT balance FROM user WHERE username = ?");
-            $stmt->execute([$ontvanger['username']]);
-            $saldo = $stmt->fetchColumn();
+/**
+ * Maakt geld over binnen één databasetransactie.
+ * Geeft een foutmelding terug, of null als het gelukt is.
+ */
+function transferMoney(PDO $pdo, int $senderId, string $receiverName, float $amount, string $description): ?string
+{
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT id FROM user WHERE username = ?");
+        $stmt->execute([$receiverName]);
+        $receiverId = $stmt->fetchColumn();
 
-            // Bereken het nieuwe saldo van de ontvanger
-            $saldo = $saldo + $bedrag;
-
-            // Update het saldo van de ontvanger
-            $stmt = $pdo->prepare("UPDATE user SET balance = ? WHERE username = ?");
-            $stmt->execute([$saldo, $ontvanger['username']]);
-
-            // Bereken het nieuwe saldo van de ingelogde gebruiker
-            $stmt = $pdo->prepare("SELECT balance FROM user WHERE id = ?");
-            $stmt->execute([$_SESSION['user']['id']]);
-
-           //Bereken het nieuwe saldo van de ingelogde gebruiker
-            $saldo = $stmt->fetchColumn();
-            $saldo = $saldo - $bedrag;
-
-            // Update het saldo van de ingelogde gebruiker
-            $stmt = $pdo->prepare("UPDATE user SET balance = ? WHERE id = ?");
-            $stmt->execute([$saldo, $_SESSION['user']['id']]);
-
-            $success = "Het bedrag is succesvol overgemaakt";
+        $error = null;
+        if ($receiverId === false) {
+            $error = "Deze gebruiker bestaat niet";
+        } elseif ((int) $receiverId === $senderId) {
+            $error = "Je kunt geen geld naar jezelf overmaken";
         } else {
-            $error = "Je hebt niet genoeg saldo om dit bedrag over te maken";
+            // De voorwaarde op balance voorkomt dat het saldo negatief wordt.
+            $stmt = $pdo->prepare("UPDATE user SET balance = balance - ? WHERE id = ? AND balance >= ?");
+            $stmt->execute([$amount, $senderId, $amount]);
+            if ($stmt->rowCount() !== 1) {
+                $error = "Je hebt niet genoeg saldo om dit bedrag over te maken";
+            }
         }
-    } else {
-        $error = "Deze gebruiker bestaat niet";
-    }
+
+        if ($error !== null) {
+            $pdo->rollBack();
+            return $error;
+        }
+
+        $stmt = $pdo->prepare("UPDATE user SET balance = balance + ? WHERE id = ?");
+        $stmt->execute([$amount, $receiverId]);
+
+        $stmt = $pdo->prepare("INSERT INTO transaction (sender, receiver, amount, description) VALUES (?, ?, ?, ?)");
+        $stmt->execute([$senderId, $receiverId, $amount, $description]);
+
+        $pdo->commit();
+        return null;
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
     }
 }
 
-include 'includes/db.php';
+// Formulier "Geld Overmaken" verwerken
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $token = $_POST['csrf_token'] ?? '';
+    $receiver = trim($_POST['ontvanger'] ?? '');
+    $amount = $_POST['bedrag'] ?? '';
+    $description = trim($_POST['omschrijving'] ?? '');
+
+    if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+        $error = "Ongeldig verzoek, probeer het opnieuw";
+    } elseif (!is_numeric($amount) || round((float) $amount, 2) <= 0) {
+        $error = "Bedrag moet een positief getal zijn";
+    } elseif ($description === '' || mb_strlen($description) > 500) {
+        $error = "Omschrijving is verplicht en mag maximaal 500 tekens bevatten";
+    } else {
+        $error = transferMoney($pdo, (int) $userId, $receiver, round((float) $amount, 2), $description);
+        if ($error === null) {
+            $success = "Het bedrag is succesvol overgemaakt";
+        }
+    }
+}
 
 // Haal het saldo van de ingelogde gebruiker op
 $stmt = $pdo->prepare("SELECT balance FROM user WHERE id = ?");
-$stmt->execute([$_SESSION['user']['id']]);
+$stmt->execute([$userId]);
 $saldo = $stmt->fetchColumn();
 ?>
 
@@ -106,6 +123,7 @@ $saldo = $stmt->fetchColumn();
                 <div class="bg-white p-6 rounded-lg shadow-md h-full"> <!-- Verhoogde padding van p-4 naar p-6 -->
                     <h3 class="font-bold text-xl mb-4">Geld Overmaken</h3>
                     <form action="<?php echo htmlspecialchars($_SERVER["PHP_SELF"]) ?>" method="post">
+                        <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
                         <div class="mb-4">
                             <label for="ontvanger" class="block text-sm font-medium text-gray-700">Ontvanger:</label>
                             <input type="text" id="ontvanger" name="ontvanger" required class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3">
@@ -121,7 +139,7 @@ $saldo = $stmt->fetchColumn();
                         <input type="submit" value="Overmaken" class="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded hover:bg-blue-700 focus:outline-none focus:shadow-outline">
                         <?php
                             if(isset($error)) {
-                                echo '<p class="text-red-500 text-sm mt-2">' . $error . '</p>';
+                                echo '<p class="text-red-500 text-sm mt-2">' . htmlspecialchars($error, ENT_QUOTES, 'UTF-8') . '</p>';
                             }
                             if(isset($success)) {
                                 echo '<p class="text-green-500 text-sm mt-2">' . $success . '</p>';
