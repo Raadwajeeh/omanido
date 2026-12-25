@@ -46,11 +46,13 @@ $users = $stmt->fetchAll();
         <?php foreach ($users as $user): ?>
             <tr>
                 <td class="border-b p-2"><?= $user['id'] ?></td>
-               <td class="border-b p-2"><a href="transacties.php?id=<?= $user['id'] ?>"><?= $user['username'] ?></a></td>
+               <td class="border-b p-2"><a href="transacties.php?id=<?= $user['id'] ?>"><?= htmlspecialchars($user['username'], ENT_QUOTES, 'UTF-8') ?></a></td>
                 <td class="border-b p-2">€<?= number_format($user['balance'], 2, ',', '.') ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
+    </table>
 </div>
 </body>
+</html>
 
