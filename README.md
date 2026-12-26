@@ -2,7 +2,7 @@
 
 A deliberately vulnerable demo banking application that I secured step by step as a web-security assignment (MBO-4 Software Development).
 
-The original application is by [CarloRuheAlfa](https://github.com/CarloRuheAlfa). The security fixes are mine and can be followed in the commit history.
+The original application is by [CarloRuheAlfa](https://github.com/CarloRuheAlfa). The security fixes can be followed in the commit history.
 
 > For local learning only. The database passwords and demo accounts in this repository are public.
 
